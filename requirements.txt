@@ -1,1 +1,1 @@
-remove-ai-watermarks[all,text-draft]>=0.76.0
+remove-ai-watermarks[all,text-draft]>=0.77.0
