@@ -906,20 +906,20 @@ def _legacy_video_profile_map() -> dict[str, str]:
         from remove_ai_watermarks._internal.constants import VIDEO_PROFILE_ALIASES
     except Exception:  # noqa: BLE001
         return dict(_FALLBACK_LEGACY_VIDEO_PROFILES)
-    return {legacy: primary for primary, legacy in VIDEO_PROFILE_ALIASES.items()}
+    return {
+        (k if k.endswith("-experimental") else v): (v if k.endswith("-experimental") else k)
+        for k, v in VIDEO_PROFILE_ALIASES.items()
+    }
 
 
 def _video_profile_choices() -> list[str]:
     try:
-        from remove_ai_watermarks._internal.constants import (
-            VIDEO_INVISIBLE_PROFILES,
-            VIDEO_PROFILE_ALIASES,
-        )
+        from remove_ai_watermarks._internal.constants import VIDEO_INVISIBLE_PROFILES
     except Exception:  # noqa: BLE001
         return list(_FALLBACK_VIDEO_PROFILES)
-    legacy_values = set(VIDEO_PROFILE_ALIASES.values())
-    primary = [p for p in VIDEO_INVISIBLE_PROFILES if p != "auto" and p not in legacy_values]
-    return ["auto", *primary]
+    return list(
+        dict.fromkeys(["auto", *(_normalize_video_profile(p) for p in VIDEO_INVISIBLE_PROFILES if p != "auto")])
+    )
 
 
 def _normalize_video_profile(profile: str) -> str:

@@ -10,11 +10,13 @@ try:
     from remove_ai_watermarks._internal.constants import VIDEO_PROFILE_ALIASES as _VIDEO_ALIASES
 except Exception:  # noqa: BLE001
     _VIDEO_ALIASES = {
-        "seedance": "seedance-experimental",
-        "wan21-synthid": "wan21-synthid-experimental",
-        "wan21-seedance": "wan21-seedance-experimental",
+        "seedance-experimental": "seedance",
+        "wan21-synthid-experimental": "wan21-synthid",
+        "wan21-seedance-experimental": "wan21-seedance",
     }
-_LEGACY_VIDEO_ALIASES = frozenset(_VIDEO_ALIASES.values())
+_ALL_ALIAS_NAMES = frozenset(_VIDEO_ALIASES.keys()) | frozenset(_VIDEO_ALIASES.values())
+_LEGACY_VIDEO_ALIASES = frozenset(name for name in _ALL_ALIAS_NAMES if name.endswith("-experimental"))
+_PRIMARY_VIDEO_PROFILES = _ALL_ALIAS_NAMES - _LEGACY_VIDEO_ALIASES
 
 
 class CatalogOperation:
@@ -39,7 +41,7 @@ class CatalogOperation:
             options = {"tooltip": schema.get("description", name)}
             if "enum" in schema:
                 raw_enum = list(schema["enum"])
-                if name == "profile" and set(_VIDEO_ALIASES).issubset(raw_enum):
+                if name == "profile" and _PRIMARY_VIDEO_PROFILES.issubset(raw_enum):
                     kind = [item for item in raw_enum if item not in _LEGACY_VIDEO_ALIASES]
                 else:
                     kind = raw_enum

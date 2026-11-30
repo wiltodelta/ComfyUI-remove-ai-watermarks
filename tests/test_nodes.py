@@ -581,7 +581,8 @@ def test_audio_and_video_choices_and_extensions_match_v073_library() -> None:
     assert tuple(devices) == tuple(AUDIO_VOCODER_DEVICES)
 
     assert profiles == ["auto", "synthid", "seedance", "wan21-synthid", "wan21-seedance"]
-    assert set(profiles) | set(nodes._legacy_video_profile_map()) == set(VIDEO_INVISIBLE_PROFILES)
+    assert set(profiles) == {nodes._normalize_video_profile(p) for p in VIDEO_INVISIBLE_PROFILES}
+    assert set(nodes._legacy_video_profile_map().values()) <= set(profiles)
     assert tuple(nodes._FALLBACK_VIDEO_PROFILES) == tuple(profiles)
     assert nodes.RAIWCleanVideo.VALIDATE_INPUTS(profile="seedance") is True
     assert nodes.RAIWCleanVideo.VALIDATE_INPUTS(profile="seedance-experimental") is True
