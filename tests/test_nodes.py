@@ -548,6 +548,95 @@ def test_clean_video_tensor_node_roundtrip_with_audio(monkeypatch: Any) -> None:
     assert set(seen_video_kwargs[0]) <= real_video_all_params
 
 
+def test_clean_video_invisible_synthid_cleans_audio_by_default_while_seedance_passes_through(
+    monkeypatch: Any,
+) -> None:
+    import shutil
+
+    import torch
+    from remove_ai_watermarks import audio as audio_mod
+    from remove_ai_watermarks import video as video_mod
+
+    frames = torch.full((4, 64, 96, 3), 0.25, dtype=torch.float32)
+    t = torch.linspace(0.0, 0.25, 11025, dtype=torch.float32)
+    comfy_audio = {
+        "waveform": (0.15 * torch.sin(2.0 * 3.14159265 * 440.0 * t)).unsqueeze(0).unsqueeze(0),
+        "sample_rate": 44100,
+    }
+    audio_calls: list[dict[str, Any]] = []
+
+    def fake_remove_video_all(source: Path, output: Path, **kwargs: Any) -> Any:
+        shutil.copy2(source, output)
+        mark_arg = kwargs.get("mark")
+        return SimpleNamespace(
+            output=output,
+            visible_mark=None if mark_arg == "auto" else mark_arg,
+            visible_removed_frames=0,
+            total_frames=4,
+            invisible_removed=bool(kwargs.get("include_invisible")),
+        )
+
+    def fake_remove_audio(source: Path, output: Path, *, vendor: str = "auto", **kwargs: Any) -> Any:
+        audio_calls.append({"vendor": vendor, **kwargs})
+        shutil.copy2(source, output)
+        return SimpleNamespace(
+            skipped=False,
+            output=output,
+            method="dac",
+            verified_removed=None,
+            quality_passed=True,
+        )
+
+    monkeypatch.setattr(video_mod, "remove_video_all", fake_remove_video_all)
+    monkeypatch.setattr(audio_mod, "remove_audio_invisible", fake_remove_audio)
+
+    _, _, _, synthid_info = nodes.RAIWCleanVideo().clean(
+        frames,
+        fps=12.0,
+        mark="auto",
+        invisible=True,
+        profile="synthid",
+        audio=comfy_audio,
+    )
+    assert len(audio_calls) == 1
+    assert audio_calls[0].get("vendor") == "google"
+    assert "cleaned via dac" in synthid_info
+
+    _, _, _, optout_info = nodes.RAIWCleanVideo().clean(
+        frames,
+        fps=12.0,
+        mark="auto",
+        invisible=True,
+        profile="synthid",
+        audio=comfy_audio,
+        audio_invisible="off",
+    )
+    assert len(audio_calls) == 1
+    assert "audio=passthrough" in optout_info
+
+    _, _, _, seedance_info = nodes.RAIWCleanVideo().clean(
+        frames,
+        fps=12.0,
+        mark="auto",
+        invisible=True,
+        profile="seedance",
+        audio=comfy_audio,
+    )
+    assert len(audio_calls) == 1
+    assert "audio=passthrough" in seedance_info
+
+    _, _, _, auto_seedance_info = nodes.RAIWCleanVideo().clean(
+        frames,
+        fps=12.0,
+        mark="seedance",
+        invisible=True,
+        profile="auto",
+        audio=comfy_audio,
+    )
+    assert len(audio_calls) == 1
+    assert "audio=passthrough" in auto_seedance_info
+
+
 def test_audio_and_video_choices_and_extensions_match_v073_library() -> None:
     from remove_ai_watermarks._internal.constants import (
         AUDIO_EXTENSIONS,
@@ -579,6 +668,10 @@ def test_audio_and_video_choices_and_extensions_match_v073_library() -> None:
     assert tuple(methods) == tuple(AUDIO_METHODS)
     assert tuple(nodes._FALLBACK_AUDIO_METHODS) == tuple(AUDIO_METHODS)
     assert tuple(devices) == tuple(AUDIO_VOCODER_DEVICES)
+
+    from remove_ai_watermarks.video_visible import VIDEO_VISIBLE_MARKS
+
+    assert tuple(nodes._FALLBACK_VIDEO_MARKS) == tuple(VIDEO_VISIBLE_MARKS)
 
     assert profiles == ["auto", "synthid", "seedance", "wan21-synthid", "wan21-seedance"]
     assert set(profiles) == {nodes._normalize_video_profile(p) for p in VIDEO_INVISIBLE_PROFILES}

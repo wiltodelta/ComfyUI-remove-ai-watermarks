@@ -814,21 +814,26 @@ _FALLBACK_VIDEO_MARKS = (
     "sora",
     "veo",
     "dreamina",
+    "jimeng",
+    "jimeng_pill",
     "seedance",
     "doubao",
     "dola",
     "hailuo",
     "vidu",
     "wan",
-    "kling",
-    "jimeng",
-    "jimeng_pill",
     "qwen",
     "yuanbao",
     "baidu",
     "runninghub",
     "microsoft",
+    "pixverse",
+    "luma",
+    "heygen",
+    "sync_labs",
+    "tiktok_ai",
     "generic_ai_label",
+    "kling",
 )
 _FALLBACK_VIDEO_PROFILES = (
     "auto",
@@ -895,7 +900,7 @@ def _audio_vendor_choices() -> list[str]:
 
 def _video_mark_choices() -> list[str]:
     try:
-        from remove_ai_watermarks.video_visible import VIDEO_VISIBLE_MARKS
+        from remove_ai_watermarks._internal.constants import VIDEO_VISIBLE_MARKS
     except Exception:  # noqa: BLE001
         return list(_FALLBACK_VIDEO_MARKS)
     return list(VIDEO_VISIBLE_MARKS)
@@ -1067,7 +1072,7 @@ class RAIWCleanVideo:
                 "trim_bumper": ("BOOLEAN", {"default": False}),
                 "invisible": ("BOOLEAN", {"default": False}),
                 "profile": (_video_profile_choices(), {"default": "auto"}),
-                "audio_invisible": ("BOOLEAN", {"default": False}),
+                "audio_invisible": (_POLISH_CHOICES, {"default": _POLISH_PROFILE_DEFAULT}),
                 "audio_method": (_audio_method_choices(), {"default": "auto"}),
                 "audio_vendor": (_audio_vendor_choices(), {"default": "auto"}),
                 "device": (["auto", "cuda", "mps", "cpu"], {"default": "auto"}),
@@ -1098,7 +1103,7 @@ class RAIWCleanVideo:
         trim_bumper: bool = False,
         invisible: bool = False,
         profile: str = "auto",
-        audio_invisible: bool = False,
+        audio_invisible: str | bool = _POLISH_PROFILE_DEFAULT,
         audio_method: str = "auto",
         audio_vendor: str = "auto",
         device: str = "auto",
@@ -1118,7 +1123,9 @@ class RAIWCleanVideo:
             raise ValueError("images batch must be (F, H, W, C) with at least one video frame")
         num_frames, height, width = int(arr.shape[0]), int(arr.shape[1]), int(arr.shape[2])
         ffmpeg = require_video_tool("ffmpeg")
-        eff_audio_invisible = audio_invisible or (audio_vendor not in ("", "auto"))
+        normalized_profile = _normalize_video_profile(profile)
+        audio_pref = _resolve_polish_widget(audio_invisible)
+        explicit_vendor = audio_vendor not in ("", "auto")
 
         with tempfile.TemporaryDirectory(prefix="raiw-comfy-video-") as tmp:
             tmp_dir = Path(tmp)
@@ -1167,7 +1174,6 @@ class RAIWCleanVideo:
                 if proc.stderr is not None:
                     proc.stderr.close()
 
-            normalized_profile = _normalize_video_profile(profile)
             video_kwargs: dict[str, Any] = {
                 "mark": mark,
                 "backend": backend,
@@ -1195,12 +1201,22 @@ class RAIWCleanVideo:
             if not out_frames:
                 raise RuntimeError("Cleaned video contained no readable frames")
 
+            synthid_video_ran = (
+                bool(getattr(res, "invisible_removed", False))
+                and audio_method == "auto"
+                and (
+                    normalized_profile in {"synthid", "wan21-synthid"}
+                    or (normalized_profile == "auto" and getattr(res, "visible_mark", None) in {None, "veo"})
+                )
+            )
+            eff_audio_invisible = (synthid_video_ran or explicit_vendor) if audio_pref is None else audio_pref
+            eff_audio_vendor = "google" if (eff_audio_invisible and synthid_video_ran and not explicit_vendor) else audio_vendor
             audio_note = ""
             if audio is None:
                 out_audio = {"waveform": torch.zeros((1, 1, 1), dtype=torch.float32), "sample_rate": 44100}
             elif eff_audio_invisible:
                 out_audio, audio_info = RAIWCleanAudio().clean(
-                    audio, method=audio_method, scheme="auto", vendor=audio_vendor
+                    audio, method=audio_method, scheme="auto", vendor=eff_audio_vendor
                 )
                 audio_note = f"; audio=({audio_info})"
             else:
