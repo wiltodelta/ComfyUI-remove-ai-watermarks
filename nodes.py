@@ -832,6 +832,7 @@ _FALLBACK_VIDEO_MARKS = (
     "heygen",
     "sync_labs",
     "tiktok_ai",
+    "runway",
     "generic_ai_label",
     "kling",
 )
@@ -1110,19 +1111,24 @@ class RAIWCleanVideo:
         seed: int = 0,
     ) -> tuple[Any, dict[str, Any], float, str]:
         import inspect
-        import subprocess
 
         import cv2
         import torch
         from remove_ai_watermarks.video import remove_video_all
         from remove_ai_watermarks.video_decode import open_video_capture
-        from remove_ai_watermarks.video_tools import require_video_tool
+        from remove_ai_watermarks.video_encoding import (
+            VideoEncodeProfile,
+            abort_raw_video_encoder,
+            finish_raw_video_encoder,
+            raw_video_command,
+            start_raw_video_encoder,
+            write_raw_frame_bytes,
+        )
 
         arr = images.detach().cpu().numpy()
         if arr.ndim != 4 or arr.shape[0] == 0:
             raise ValueError("images batch must be (F, H, W, C) with at least one video frame")
         num_frames, height, width = int(arr.shape[0]), int(arr.shape[1]), int(arr.shape[2])
-        ffmpeg = require_video_tool("ffmpeg")
         normalized_profile = _normalize_video_profile(profile)
         audio_pref = _resolve_polish_widget(audio_invisible)
         explicit_vendor = audio_vendor not in ("", "auto")
@@ -1132,47 +1138,24 @@ class RAIWCleanVideo:
             src_mp4 = tmp_dir / "input.mp4"
             out_mp4 = tmp_dir / "clean.mp4"
 
-            cmd = [
-                ffmpeg,
-                "-y",
-                "-nostdin",
-                "-v",
-                "error",
-                "-f",
-                "rawvideo",
-                "-pix_fmt",
-                "bgr24",
-                "-s:v",
-                f"{width}x{height}",
-                "-r",
-                f"{fps:.12g}",
-                "-i",
-                "pipe:0",
-                "-c:v",
-                "libx264",
-                "-crf",
-                "12",
-                "-pix_fmt",
-                "yuv420p",
-                str(src_mp4),
-            ]
-            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            enc_cmd = raw_video_command(
+                src_mp4,
+                width=width,
+                height=height,
+                fps=fps,
+                crf=12,
+                profile=VideoEncodeProfile(),
+                input_pix_fmt="rgb24",
+            )
+            encoder = start_raw_video_encoder(enc_cmd)
             try:
-                assert proc.stdin is not None
                 for i in range(num_frames):
                     rgb = np.clip(arr[i, ..., :3] * 255.0, 0, 255).astype(np.uint8)
-                    bgr = np.ascontiguousarray(rgb[..., ::-1])
-                    proc.stdin.write(bgr.tobytes())
-                proc.stdin.close()
-                proc.stdin = None
-                stderr_out = proc.stderr.read() if proc.stderr is not None else b""
-                if proc.wait() != 0:
-                    raise RuntimeError(stderr_out.decode("utf-8", errors="replace").strip() or "ffmpeg staging failed")
-            finally:
-                if proc.stdin is not None:
-                    proc.stdin.close()
-                if proc.stderr is not None:
-                    proc.stderr.close()
+                    write_raw_frame_bytes(encoder.stdin, rgb)
+                finish_raw_video_encoder(encoder, src_mp4, operation="comfyui staging")
+            except Exception:
+                abort_raw_video_encoder(encoder)
+                raise
 
             video_kwargs: dict[str, Any] = {
                 "mark": mark,

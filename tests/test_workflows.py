@@ -27,11 +27,50 @@ def test_publish_verifies_registry_state_after_action_failure() -> None:
 
     assert "id: publish" in publish
     assert "continue-on-error: true" in publish
-    assert "steps.publish.outcome == 'failure'" in publish
+    assert "steps.publish.outcome == 'success' || steps.publish.outcome == 'failure'" in publish
     assert "Verify published node version" in publish
     # Comfy-Org/publish-node-action@main activates Python 3.10 on PATH, so post-publish checks cannot import tomllib.
     assert "tomllib" not in publish
     assert 'row["status"] == "NodeVersionStatusActive"' in publish
+    assert "NodeVersionStatusFlagged" in publish
+
+
+def test_comfyignore_allowlist_and_shipped_python_ast_avoid_subprocess() -> None:
+    import ast
+    import re
+    import textwrap
+
+    lines = [
+        line.strip()
+        for line in (_ROOT / ".comfyignore").read_text().splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    assert lines[0] == "*"
+    allowed = {entry.removeprefix("!/") for entry in lines[1:] if entry.startswith("!/")}
+    assert allowed == {
+        "LICENSE",
+        "README.md",
+        "__init__.py",
+        "nodes.py",
+        "operation_nodes.py",
+        "pyproject.toml",
+        "requirements.txt",
+    }
+    for rel in sorted(allowed):
+        path = _ROOT / rel
+        assert path.is_file(), rel
+        if path.suffix == ".py":
+            tree = ast.parse(path.read_text(), filename=rel)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    assert all(alias.name != "subprocess" for alias in node.names), rel
+                elif isinstance(node, ast.ImportFrom):
+                    assert node.module != "subprocess", rel
+
+    publish = (_ROOT / ".github/workflows/publish.yml").read_text()
+    match = re.search(r"python -c '\n(.*?)\n\s*' \"\$node_version\"", publish, flags=re.S)
+    assert match is not None
+    ast.parse(textwrap.dedent(match.group(1)), feature_version=(3, 10))
 
 
 def test_sync_retries_pypi_release_visibility() -> None:

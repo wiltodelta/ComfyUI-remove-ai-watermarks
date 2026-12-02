@@ -49,38 +49,54 @@ jobs:
           personal_access_token: ${{ secrets.COMFY_REGISTRY_TOKEN }}
           skip_checkout: true
       - name: Verify published node version
-        if: steps.publish.outcome == 'failure'
+        if: always() && (steps.publish.outcome == 'success' || steps.publish.outcome == 'failure')
         run: |
           set -euo pipefail
-          node_version=$(
-            python -c "import pathlib, re; m = re.search(r'^version = \"([^\"]+)\"$', pathlib.Path('pyproject.toml').read_text(), re.M); assert m; print(m.group(1))"
-          )
-          for attempt in $(seq 1 30); do
-            if versions=$(curl -fsSL https://api.comfy.org/nodes/remove-ai-watermarks/versions); then
-              if printf '%s' "$versions" | python -c '
+          node_version=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' pyproject.toml)
+          test -n "$node_version"
+          last_status="MISSING"
+          for attempt in $(seq 1 18); do
+            if versions=$(curl -fsSL "https://api.comfy.org/nodes/remove-ai-watermarks/versions?include_status_reason=true"); then
+              status=$(printf '%s' "$versions" | python -c '
           import json
           import sys
 
           target = sys.argv[1]
-          raise SystemExit(
-              0
-              if any(
-                  row["version"] == target
-                  and row["status"] == "NodeVersionStatusActive"
-                  and row.get("downloadUrl")
-                  for row in json.load(sys.stdin)
-              )
-              else 1
-          )
-          ' "$node_version"; then
-                echo "Node version $node_version is present in the registry"
-                exit 0
-              fi
+          row = next((r for r in json.load(sys.stdin) if r.get("version") == target), None)
+          if row is None:
+              print("MISSING")
+          elif row["status"] == "NodeVersionStatusActive" and row.get("downloadUrl"):
+              print("ACTIVE")
+          elif row["status"] in {"NodeVersionStatusFlagged", "NodeVersionStatusBanned"}:
+              st = row["status"]
+              reason = row.get("status_reason", "")
+              print(f"REJECTED:{st}:{reason}")
+          elif row["status"] == "NodeVersionStatusPending" and row.get("downloadUrl"):
+              print("PENDING_UPLOADED")
+          else:
+              st = row["status"]
+              print(f"PENDING:{st}")
+          ' "$node_version")
+              last_status="$status"
+              case "$status" in
+                ACTIVE)
+                  echo "Node version $node_version is active in the ComfyUI Registry"
+                  exit 0
+                  ;;
+                REJECTED:*)
+                  echo "::error::Node version $node_version was flagged/rejected by ComfyUI Registry: ${status#REJECTED:}"
+                  exit 1
+                  ;;
+              esac
             fi
-            echo "Node version $node_version is not visible yet (attempt $attempt)"
-            if [ "$attempt" -lt 30 ]; then
+            echo "Node version $node_version is not active yet (${status:-fetch_failed}, attempt $attempt)"
+            if [ "$attempt" -lt 18 ]; then
               sleep 10
             fi
           done
-          echo "::error::Publishing failed and node version $node_version is absent from the registry"
+          if [ "$last_status" = "PENDING_UPLOADED" ]; then
+            echo "::notice::Node version $node_version is uploaded and awaiting ComfyUI Registry manual review"
+            exit 0
+          fi
+          echo "::error::Node version $node_version did not appear in the ComfyUI Registry within timeout ($last_status)"
           exit 1

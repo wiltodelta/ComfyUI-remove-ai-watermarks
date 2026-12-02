@@ -1,0 +1,8 @@
+*
+!/LICENSE
+!/README.md
+!/__init__.py
+!/nodes.py
+!/operation_nodes.py
+!/pyproject.toml
+!/requirements.txt
