@@ -801,6 +801,7 @@ _FALLBACK_AUDIO_DEVICES = (
 _FALLBACK_AUDIO_VENDORS = (
     "auto",
     "google",
+    "producer",
     "elevenlabs",
     "suno",
     "udio",
@@ -809,6 +810,13 @@ _FALLBACK_AUDIO_VENDORS = (
     "meta",
     "resemble",
     "microsoft",
+    "mirelo",
+    "inworld",
+    "bytedance",
+    "amazon",
+    "xai",
+    "alibaba",
+    "minimax",
 )
 _FALLBACK_VIDEO_MARKS = (
     "sora",
@@ -833,6 +841,7 @@ _FALLBACK_VIDEO_MARKS = (
     "sync_labs",
     "tiktok_ai",
     "runway",
+    "higgsfield",
     "generic_ai_label",
     "kling",
 )
@@ -1035,7 +1044,7 @@ class RAIWCleanAudio:
                     call_kwargs["vendor"] = vendor
                 elif vendor not in ("", "auto"):
                     if eff_method == "auto":
-                        eff_method = "spectral" if vendor == "meta" else "dac"
+                        eff_method = "spectral" if vendor in {"meta", "xai"} else "dac"
                     call_kwargs["allow_unverified"] = True
                 call_kwargs["method"] = eff_method
 

@@ -642,6 +642,7 @@ def test_audio_and_video_choices_and_extensions_match_v073_library() -> None:
         AUDIO_EXTENSIONS,
         AUDIO_METHODS,
         AUDIO_SCHEMES,
+        AUDIO_VENDORS,
         AUDIO_VOCODER_DEVICES,
         VIDEO_EXTENSIONS,
         VIDEO_INVISIBLE_PROFILES,
@@ -668,6 +669,7 @@ def test_audio_and_video_choices_and_extensions_match_v073_library() -> None:
     assert tuple(methods) == tuple(AUDIO_METHODS)
     assert tuple(nodes._FALLBACK_AUDIO_METHODS) == tuple(AUDIO_METHODS)
     assert tuple(devices) == tuple(AUDIO_VOCODER_DEVICES)
+    assert tuple(nodes._FALLBACK_AUDIO_VENDORS) == tuple(AUDIO_VENDORS)
 
     from remove_ai_watermarks.video_visible import VIDEO_VISIBLE_MARKS
 
