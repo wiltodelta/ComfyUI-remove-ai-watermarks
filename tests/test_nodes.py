@@ -24,7 +24,10 @@ def test_root_init_loads_without_package_context() -> None:
     module = importlib.util.module_from_spec(spec)
     module.__package__ = ""
     spec.loader.exec_module(module)
-    assert all(module.NODE_CLASS_MAPPINGS[key] is value for key, value in nodes.NODE_CLASS_MAPPINGS.items())
+    assert all(
+        module.NODE_CLASS_MAPPINGS[key] is value
+        for key, value in nodes.NODE_CLASS_MAPPINGS.items()
+    )
 
 
 def _stub_tensor_boundary(monkeypatch: Any) -> None:
@@ -499,7 +502,9 @@ def test_clean_audio_tensor_node_roundtrip_and_vendor_routing(monkeypatch: Any) 
         )
 
     monkeypatch.setattr(audio_mod, "remove_audio_invisible", fake_remove_audio)
-    out_audio, info = nodes.RAIWCleanAudio().clean(comfy_audio, method="auto", scheme="auto", vendor="suno")
+    out_audio, info = nodes.RAIWCleanAudio().clean(
+        comfy_audio, method="auto", scheme="auto", vendor="suno"
+    )
     assert out_audio["sample_rate"] == 44100
     assert tuple(out_audio["waveform"].shape) == (1, 1, 11025)
     assert "cleaned via dac" in info
@@ -512,9 +517,16 @@ def test_clean_video_tensor_node_roundtrip_with_audio(monkeypatch: Any) -> None:
 
     frames = torch.full((6, 64, 96, 3), 0.25, dtype=torch.float32)
     t = torch.linspace(0.0, 0.5, 22050, dtype=torch.float32)
-    comfy_audio = {"waveform": (0.15 * torch.sin(2.0 * 3.14159265 * 440.0 * t)).unsqueeze(0).unsqueeze(0), "sample_rate": 44100}
+    comfy_audio = {
+        "waveform": (0.15 * torch.sin(2.0 * 3.14159265 * 440.0 * t))
+        .unsqueeze(0)
+        .unsqueeze(0),
+        "sample_rate": 44100,
+    }
 
-    real_video_all_params = set(inspect.signature(video_mod.remove_video_all).parameters)
+    real_video_all_params = set(
+        inspect.signature(video_mod.remove_video_all).parameters
+    )
     seen_video_kwargs: list[dict[str, Any]] = []
 
     def fake_remove_video_all(source: Path, output: Path, **kwargs: Any) -> Any:
@@ -560,7 +572,9 @@ def test_clean_video_invisible_synthid_cleans_audio_by_default_while_seedance_pa
     frames = torch.full((4, 64, 96, 3), 0.25, dtype=torch.float32)
     t = torch.linspace(0.0, 0.25, 11025, dtype=torch.float32)
     comfy_audio = {
-        "waveform": (0.15 * torch.sin(2.0 * 3.14159265 * 440.0 * t)).unsqueeze(0).unsqueeze(0),
+        "waveform": (0.15 * torch.sin(2.0 * 3.14159265 * 440.0 * t))
+        .unsqueeze(0)
+        .unsqueeze(0),
         "sample_rate": 44100,
     }
     audio_calls: list[dict[str, Any]] = []
@@ -576,7 +590,9 @@ def test_clean_video_invisible_synthid_cleans_audio_by_default_while_seedance_pa
             invisible_removed=bool(kwargs.get("include_invisible")),
         )
 
-    def fake_remove_audio(source: Path, output: Path, *, vendor: str = "auto", **kwargs: Any) -> Any:
+    def fake_remove_audio(
+        source: Path, output: Path, *, vendor: str = "auto", **kwargs: Any
+    ) -> Any:
         audio_calls.append({"vendor": vendor, **kwargs})
         shutil.copy2(source, output)
         return SimpleNamespace(
@@ -675,16 +691,36 @@ def test_audio_and_video_choices_and_extensions_match_v073_library() -> None:
 
     assert tuple(nodes._FALLBACK_VIDEO_MARKS) == tuple(VIDEO_VISIBLE_MARKS)
 
-    assert profiles == ["auto", "synthid", "seedance", "wan21-synthid", "wan21-seedance"]
-    assert set(profiles) == {nodes._normalize_video_profile(p) for p in VIDEO_INVISIBLE_PROFILES}
+    assert profiles == [
+        "auto",
+        "synthid",
+        "seedance",
+        "wan21-synthid",
+        "wan21-seedance",
+    ]
+    assert set(profiles) == {
+        nodes._normalize_video_profile(p) for p in VIDEO_INVISIBLE_PROFILES
+    }
     assert set(nodes._legacy_video_profile_map().values()) <= set(profiles)
     assert tuple(nodes._FALLBACK_VIDEO_PROFILES) == tuple(profiles)
     assert nodes.RAIWCleanVideo.VALIDATE_INPUTS(profile="seedance") is True
     assert nodes.RAIWCleanVideo.VALIDATE_INPUTS(profile="seedance-experimental") is True
-    assert isinstance(nodes.RAIWCleanVideo.VALIDATE_INPUTS(profile="unknown-profile"), str)
+    assert isinstance(
+        nodes.RAIWCleanVideo.VALIDATE_INPUTS(profile="unknown-profile"), str
+    )
 
     expected_video_exts = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".flv"}
-    expected_audio_exts = {".wav", ".flac", ".mp3", ".m4a", ".ogg", ".oga", ".opus", ".aac", ".mka"}
+    expected_audio_exts = {
+        ".wav",
+        ".flac",
+        ".mp3",
+        ".m4a",
+        ".ogg",
+        ".oga",
+        ".opus",
+        ".aac",
+        ".mka",
+    }
     assert nodes._video_extensions() == expected_video_exts == set(VIDEO_EXTENSIONS)
     assert nodes._audio_extensions() == expected_audio_exts == set(AUDIO_EXTENSIONS)
     assert set(nodes._FALLBACK_VIDEO_EXTENSIONS) == expected_video_exts
@@ -714,13 +750,24 @@ def test_file_nodes_accept_all_video_and_audio_extensions(
         "identify_audio",
         lambda src, **_kw: SimpleNamespace(
             source=src,
-            metadata_markers={"c2pa_manifest": "Google LLC", "issuer": "Google LLC", "digital_source_type": "trainedAlgorithmicMedia"},
+            metadata_markers={
+                "c2pa_manifest": "Google LLC",
+                "issuer": "Google LLC",
+                "digital_source_type": "trainedAlgorithmicMedia",
+            },
             watermark_status="detected",
         ),
     )
-    monkeypatch.setattr(video_mod, "_video_markers_claim_ai", lambda markers: bool(markers))
-    monkeypatch.setattr(video_mod, "_platform_from_video_metadata", lambda _markers: "Google")
-    def _strip_stub(src: Path, dst: Path, *, keep_standard: bool) -> tuple[Path, dict[str, str]]:
+    monkeypatch.setattr(
+        video_mod, "_video_markers_claim_ai", lambda markers: bool(markers)
+    )
+    monkeypatch.setattr(
+        video_mod, "_platform_from_video_metadata", lambda _markers: "Google"
+    )
+
+    def _strip_stub(
+        src: Path, dst: Path, *, keep_standard: bool
+    ) -> tuple[Path, dict[str, str]]:
         del src, keep_standard
         dst.write_bytes(b"clean")
         return dst, {}
@@ -767,12 +814,62 @@ def test_file_nodes_accept_all_video_and_audio_extensions(
             src = tmp_path / f"{stem}{ext}"
             src.write_bytes(b"media")
             _, verdict, platform, conf = identify_node.identify(str(src))
-            assert (verdict, platform, conf) == ("AI-generated", expected_platform, "high")
+            assert (verdict, platform, conf) == (
+                "AI-generated",
+                expected_platform,
+                "high",
+            )
             tensor_tok, out_path, _ = strip_node.strip(str(src))
             assert tensor_tok == f"tensor:{ext}"
             assert Path(out_path).suffix.lower() == ext
             all_out = tmp_path / f"all_{stem}{ext}"
-            tensor_tok2, out_path2, info2 = all_node.remove(str(src), output_path=str(all_out))
+            tensor_tok2, out_path2, info2 = all_node.remove(
+                str(src), output_path=str(all_out)
+            )
             assert tensor_tok2 == f"tensor:{ext}"
             assert Path(out_path2).suffix.lower() == ext
             assert expected_info in info2
+
+
+def test_classify_image_source_node_converts_tensor_and_returns_fields(
+    monkeypatch: Any,
+) -> None:
+    import json
+
+    import remove_ai_watermarks.source_classify as sc_mod
+    import torch
+
+    seen: dict[str, Any] = {}
+
+    def _stub_classify(img: Any, *, return_heatmap: bool = False) -> Any:
+        seen["size"] = img.size
+        seen["mode"] = img.mode
+        seen["return_heatmap"] = return_heatmap
+        return SimpleNamespace(
+            synthetic_detected=True,
+            synthetic_probability=0.94,
+            label="google_gemini",
+            version_subfamily="gemini_nano_banana",
+            to_dict=lambda: {
+                "synthetic_detected": True,
+                "synthetic_probability": 0.94,
+                "label": "google_gemini",
+                "version_subfamily": "gemini_nano_banana",
+                "watermark_truth": "unknown",
+            },
+        )
+
+    monkeypatch.setattr(sc_mod, "classify_source", _stub_classify)
+    assert "RAIWClassifyImageSource" in nodes.NODE_CLASS_MAPPINGS
+    assert "RAIWClassifyImageSource" in nodes.NODE_DISPLAY_NAME_MAPPINGS
+
+    tensor = torch.full((1, 16, 20, 3), 0.5, dtype=torch.float32)
+    report_json, detected, prob, provider, version = (
+        nodes.RAIWClassifyImageSource().classify(tensor, return_heatmap=True)
+    )
+    assert seen == {"size": (20, 16), "mode": "RGB", "return_heatmap": True}
+    assert detected is True
+    assert abs(prob - 0.94) < 1e-6
+    assert provider == "google_gemini"
+    assert version == "gemini_nano_banana"
+    assert json.loads(report_json)["watermark_truth"] == "unknown"

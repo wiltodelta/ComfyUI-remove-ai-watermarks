@@ -524,7 +524,11 @@ class RAIWIdentifyProvenance:
             claims_ai = _video_markers_claim_ai(aud_report.metadata_markers)
             has_signal = claims_ai or aud_report.watermark_status == "detected"
             is_ai = True if has_signal else None
-            platform = _platform_from_video_metadata(aud_report.metadata_markers) if claims_ai else None
+            platform = (
+                _platform_from_video_metadata(aud_report.metadata_markers)
+                if claims_ai
+                else None
+            )
             confidence = "high" if has_signal else "unknown"
         else:
             from remove_ai_watermarks.identify import identify
@@ -702,7 +706,11 @@ class RAIWRemoveAllWatermarks:
                 f"invisible: {'removed' if vid_res.invisible_removed else 'skipped'}; "
                 f"metadata: {'stripped' if not vid_res.remaining_metadata else 'partial'}"
             )
-            return (_path_to_tensor(Path(vid_res.output)), str(vid_res.output), vid_info)
+            return (
+                _path_to_tensor(Path(vid_res.output)),
+                str(vid_res.output),
+                vid_info,
+            )
         if suffix in _audio_extensions():
             from remove_ai_watermarks.audio import remove_audio_all
 
@@ -722,7 +730,11 @@ class RAIWRemoveAllWatermarks:
                 f"invisible: {aud_method}; "
                 f"metadata: {'stripped' if not aud_res.remaining_metadata else 'partial'}"
             )
-            return (_path_to_tensor(Path(aud_res.output)), str(aud_res.output), aud_info)
+            return (
+                _path_to_tensor(Path(aud_res.output)),
+                str(aud_res.output),
+                aud_info,
+            )
 
         progress: list[str] = []
         options = InvisibleOptions(
@@ -922,7 +934,9 @@ def _legacy_video_profile_map() -> dict[str, str]:
     except Exception:  # noqa: BLE001
         return dict(_FALLBACK_LEGACY_VIDEO_PROFILES)
     return {
-        (k if k.endswith("-experimental") else v): (v if k.endswith("-experimental") else k)
+        (k if k.endswith("-experimental") else v): (
+            v if k.endswith("-experimental") else k
+        )
         for k, v in VIDEO_PROFILE_ALIASES.items()
     }
 
@@ -933,7 +947,16 @@ def _video_profile_choices() -> list[str]:
     except Exception:  # noqa: BLE001
         return list(_FALLBACK_VIDEO_PROFILES)
     return list(
-        dict.fromkeys(["auto", *(_normalize_video_profile(p) for p in VIDEO_INVISIBLE_PROFILES if p != "auto")])
+        dict.fromkeys(
+            [
+                "auto",
+                *(
+                    _normalize_video_profile(p)
+                    for p in VIDEO_INVISIBLE_PROFILES
+                    if p != "auto"
+                ),
+            ]
+        )
     )
 
 
@@ -1051,7 +1074,9 @@ class RAIWCleanAudio:
                 res = remove_audio_invisible(src_wav, out_wav, **call_kwargs)
                 if res.skipped or res.output is None or not Path(res.output).is_file():
                     cleaned_items.append(waveform[idx].detach().cpu().to(torch.float32))
-                    notes.append(f"item {idx}: skipped (no positive local watermark signal)")
+                    notes.append(
+                        f"item {idx}: skipped (no positive local watermark signal)"
+                    )
                 else:
                     item_tensor, out_sr = _read_wav_to_tensor(Path(res.output))
                     cleaned_items.append(item_tensor)
@@ -1059,7 +1084,10 @@ class RAIWCleanAudio:
                         f"item {idx}: cleaned via {res.method} (verified={res.verified_removed}, quality={res.quality_passed})"
                     )
 
-        return ({"waveform": torch.stack(cleaned_items, dim=0), "sample_rate": out_sr}, "; ".join(notes))
+        return (
+            {"waveform": torch.stack(cleaned_items, dim=0), "sample_rate": out_sr},
+            "; ".join(notes),
+        )
 
 
 class RAIWCleanVideo:
@@ -1072,21 +1100,38 @@ class RAIWCleanVideo:
         return {
             "required": {
                 "images": ("IMAGE",),
-                "fps": ("FLOAT", {"default": 24.0, "min": 1.0, "max": 240.0, "step": 0.1}),
+                "fps": (
+                    "FLOAT",
+                    {"default": 24.0, "min": 1.0, "max": 240.0, "step": 0.1},
+                ),
                 "mark": (["auto", *_video_mark_choices()], {"default": "auto"}),
             },
             "optional": {
                 "audio": ("AUDIO",),
-                "backend": (list(get_args(watermark_registry.Backend)), {"default": "auto"}),
+                "backend": (
+                    list(get_args(watermark_registry.Backend)),
+                    {"default": "auto"},
+                ),
                 "temporal_consistency": ("BOOLEAN", {"default": True}),
                 "trim_bumper": ("BOOLEAN", {"default": False}),
                 "invisible": ("BOOLEAN", {"default": False}),
                 "profile": (_video_profile_choices(), {"default": "auto"}),
-                "audio_invisible": (_POLISH_CHOICES, {"default": _POLISH_PROFILE_DEFAULT}),
+                "audio_invisible": (
+                    _POLISH_CHOICES,
+                    {"default": _POLISH_PROFILE_DEFAULT},
+                ),
                 "audio_method": (_audio_method_choices(), {"default": "auto"}),
                 "audio_vendor": (_audio_vendor_choices(), {"default": "auto"}),
                 "device": (["auto", "cuda", "mps", "cpu"], {"default": "auto"}),
-                "seed": ("INT", {"default": 0, "min": 0, "max": 0xFFFFFFFFFFFFFFFF, "control_after_generate": False}),
+                "seed": (
+                    "INT",
+                    {
+                        "default": 0,
+                        "min": 0,
+                        "max": 0xFFFFFFFFFFFFFFFF,
+                        "control_after_generate": False,
+                    },
+                ),
             },
         }
 
@@ -1136,8 +1181,14 @@ class RAIWCleanVideo:
 
         arr = images.detach().cpu().numpy()
         if arr.ndim != 4 or arr.shape[0] == 0:
-            raise ValueError("images batch must be (F, H, W, C) with at least one video frame")
-        num_frames, height, width = int(arr.shape[0]), int(arr.shape[1]), int(arr.shape[2])
+            raise ValueError(
+                "images batch must be (F, H, W, C) with at least one video frame"
+            )
+        num_frames, height, width = (
+            int(arr.shape[0]),
+            int(arr.shape[1]),
+            int(arr.shape[2]),
+        )
         normalized_profile = _normalize_video_profile(profile)
         audio_pref = _resolve_polish_widget(audio_invisible)
         explicit_vendor = audio_vendor not in ("", "auto")
@@ -1198,14 +1249,28 @@ class RAIWCleanVideo:
                 and audio_method == "auto"
                 and (
                     normalized_profile in {"synthid", "wan21-synthid"}
-                    or (normalized_profile == "auto" and getattr(res, "visible_mark", None) in {None, "veo"})
+                    or (
+                        normalized_profile == "auto"
+                        and getattr(res, "visible_mark", None) in {None, "veo"}
+                    )
                 )
             )
-            eff_audio_invisible = (synthid_video_ran or explicit_vendor) if audio_pref is None else audio_pref
-            eff_audio_vendor = "google" if (eff_audio_invisible and synthid_video_ran and not explicit_vendor) else audio_vendor
+            eff_audio_invisible = (
+                (synthid_video_ran or explicit_vendor)
+                if audio_pref is None
+                else audio_pref
+            )
+            eff_audio_vendor = (
+                "google"
+                if (eff_audio_invisible and synthid_video_ran and not explicit_vendor)
+                else audio_vendor
+            )
             audio_note = ""
             if audio is None:
-                out_audio = {"waveform": torch.zeros((1, 1, 1), dtype=torch.float32), "sample_rate": 44100}
+                out_audio = {
+                    "waveform": torch.zeros((1, 1, 1), dtype=torch.float32),
+                    "sample_rate": 44100,
+                }
             elif eff_audio_invisible:
                 out_audio, audio_info = RAIWCleanAudio().clean(
                     audio, method=audio_method, scheme="auto", vendor=eff_audio_vendor
@@ -1222,9 +1287,58 @@ class RAIWCleanVideo:
             return (_bgr_list_to_tensor(out_frames), out_audio, out_fps, info)
 
 
+class RAIWClassifyImageSource:
+    """Detect synthetic images and attribute likely AI generator/version on CPU."""
+
+    @classmethod
+    def INPUT_TYPES(cls) -> dict[str, Any]:
+        return {
+            "required": {"image": ("IMAGE",)},
+            "optional": {
+                "return_heatmap": ("BOOLEAN", {"default": False}),
+            },
+        }
+
+    RETURN_TYPES = ("STRING", "BOOLEAN", "FLOAT", "STRING", "STRING")
+    RETURN_NAMES = (
+        "report_json",
+        "synthetic_detected",
+        "synthetic_probability",
+        "provider",
+        "version_subfamily",
+    )
+    FUNCTION = "classify"
+    CATEGORY = CATEGORY
+    OUTPUT_NODE = True
+
+    def classify(
+        self,
+        image: torch.Tensor,
+        return_heatmap: bool = False,
+    ) -> tuple[str, bool, float, str, str]:
+        from PIL import Image
+        from remove_ai_watermarks.source_classify import classify_source
+
+        frames = _tensor_to_bgr_list(image)
+        if not frames:
+            raise ValueError("Input IMAGE batch is empty")
+        rgb = frames[0][:, :, ::-1]
+        pil_img = Image.fromarray(np.ascontiguousarray(rgb), mode="RGB")
+        result = classify_source(pil_img, return_heatmap=bool(return_heatmap))
+        payload = result.to_dict()
+        return (
+            json.dumps(payload, indent=2),
+            bool(result.synthetic_detected),
+            float(result.synthetic_probability),
+            str(result.label),
+            str(result.version_subfamily or ""),
+        )
+
+
 NODE_CLASS_MAPPINGS = {
     "RAIWRemoveVisibleWatermark": RAIWRemoveVisibleWatermark,
     "RAIWDetectVisibleWatermark": RAIWDetectVisibleWatermark,
+    "RAIWClassifyImageSource": RAIWClassifyImageSource,
     "RAIWEraseRegion": RAIWEraseRegion,
     "RAIWRemoveInvisibleWatermark": RAIWRemoveInvisibleWatermark,
     "RAIWIdentifyProvenance": RAIWIdentifyProvenance,
@@ -1237,6 +1351,7 @@ NODE_CLASS_MAPPINGS = {
 NODE_DISPLAY_NAME_MAPPINGS = {
     "RAIWRemoveVisibleWatermark": "Remove Visible Watermark (RAIW)",
     "RAIWDetectVisibleWatermark": "Detect Visible Watermark (RAIW)",
+    "RAIWClassifyImageSource": "AI Image Detector & 10-Provider Classifier (RAIW)",
     "RAIWEraseRegion": "Erase Region (RAIW)",
     "RAIWRemoveInvisibleWatermark": "Remove Invisible Watermark / SynthID (RAIW)",
     "RAIWIdentifyProvenance": "Identify Provenance (RAIW)",
