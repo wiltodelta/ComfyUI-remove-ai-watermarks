@@ -1,10 +1,39 @@
 # ComfyUI-remove-ai-watermarks
 
-ComfyUI custom nodes for
-[remove-ai-watermarks](https://github.com/wiltodelta/remove-ai-watermarks):
-identify provenance, remove visible and invisible AI watermarks, strip AI
-metadata, run the complete image pipeline, and erase arbitrary regions inside a
-ComfyUI graph.
+Detect AI-generated images and estimate the likely generator on CPU.
+These [remove-ai-watermarks](https://github.com/wiltodelta/remove-ai-watermarks)
+nodes also check file provenance, remove visible and invisible watermarks,
+strip AI metadata, and erase selected regions.
+
+## Try the image classifier
+
+[Install the nodes](#install), then download
+[Detect AI images.json](https://raw.githubusercontent.com/wiltodelta/ComfyUI-remove-ai-watermarks/main/example_workflows/Detect%20AI%20images.json)
+and drag it into ComfyUI. Choose a file in **Load Image** and
+click **Run**. The first run downloads the classifier weights.
+
+```mermaid
+flowchart LR
+    A[Load Image] -->|IMAGE| B["AI Image Detector & 10-Provider Classifier (RAIW)"]
+    B -->|report_json| C["Detection report (PreviewAny)"]
+```
+
+For example, a solid black test image produced these fields in **Detection report**.
+
+```json
+{
+  "synthetic_detected": false,
+  "synthetic_probability": 0.11571118397351131,
+  "label": "unknown",
+  "version_subfamily": null
+}
+```
+
+The score estimates how likely the image is to be AI-generated. The
+`provider` output carries the report's `label`. An `unknown` label means the
+classifier couldn't identify a generator. A negative result doesn't prove
+the image came from a camera. To check embedded provenance, pass the
+original file to **Identify Provenance (RAIW)**.
 
 ## Nodes
 
