@@ -2,11 +2,11 @@
 name = "remove-ai-watermarks"
 description = "Detect AI-generated images and estimate the likely generator on CPU. Check file provenance, remove visible and invisible watermarks, strip AI metadata, and erase selected regions in ComfyUI."
 keywords = ["ai-image-detection", "source-classification", "image-provenance", "watermark-removal", "inpainting"]
-version = "0.1.133"
+version = "0.1.134"
 license = { file = "LICENSE" }
 requires-python = ">=3.11,<3.14"
 classifiers = ["Operating System :: OS Independent"]
-dependencies = ["remove-ai-watermarks[all,text-draft]>=0.94.4"]
+dependencies = ["remove-ai-watermarks[all,text-draft]>=0.94.5"]
 
 [project.urls]
 Repository = "https://github.com/wiltodelta/ComfyUI-remove-ai-watermarks"
