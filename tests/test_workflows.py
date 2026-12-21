@@ -55,6 +55,7 @@ def test_comfyignore_allowlist_and_shipped_python_ast_avoid_subprocess() -> None
         "operation_nodes.py",
         "pyproject.toml",
         "requirements.txt",
+        "example_workflows/Detect AI images.json",
     }
     for rel in sorted(allowed):
         path = _ROOT / rel
