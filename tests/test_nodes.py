@@ -134,7 +134,7 @@ def test_invisible_node_offers_no_knob_the_profiles_cannot_honor() -> None:
     }
 
 
-def test_package_installs_qwen_zimage_extra() -> None:
+def test_package_installs_cpu_extras() -> None:
     root = Path(__file__).parents[1]
     project = (root / "pyproject.toml").read_text()
     requirements = (root / "requirements.txt").read_text().splitlines()
@@ -143,9 +143,9 @@ def test_package_installs_qwen_zimage_extra() -> None:
     match = re.search(r'dependencies = \["([^"]+)"\]', project)
     assert match is not None
     dependency = match.group(1)
-    assert dependency.startswith("remove-ai-watermarks[all,text-draft]>=")
+    assert dependency.startswith("remove-ai-watermarks[source-classify,visible]>=")
     assert requirements == [dependency]
-    assert '"remove-ai-watermarks[all,text-draft]==$LIBRARY_VERSION"' in test_script
+    assert '"remove-ai-watermarks[source-classify,visible]==$LIBRARY_VERSION"' in test_script
 
 
 def test_core_file_nodes_are_registered() -> None:
@@ -873,3 +873,70 @@ def test_classify_image_source_node_converts_tensor_and_returns_fields(
     assert provider == "google_gemini"
     assert version == "gemini_nano_banana"
     assert json.loads(report_json)["watermark_truth"] == "unknown"
+
+
+def test_paid_api_requires_consent_key_and_single_image(monkeypatch):
+    import pytest
+    import torch
+
+    node = nodes.RAIWAPIImage()
+    image = torch.zeros(1, 32, 32, 3)
+    monkeypatch.delenv("RAIW_API_KEY", raising=False)
+    with pytest.raises(ValueError, match="upload"):
+        node.clean(image, "visible", False)
+    with pytest.raises(ValueError, match="RAIW_API_KEY"):
+        node.clean(image, "visible", True)
+    monkeypatch.setenv("RAIW_API_KEY", "dummy")
+    with pytest.raises(ValueError, match="one"):
+        node.clean(image.repeat(2, 1, 1, 1), "visible", True)
+
+
+def test_api_polls_without_resubmitting(monkeypatch):
+    import io
+
+    import requests
+    import torch
+    from PIL import Image
+
+    calls = []
+    png = io.BytesIO()
+    Image.new("RGB", (32, 32), "red").save(png, format="PNG")
+
+    def request(self, method, url, **kwargs):
+        calls.append((method, url))
+        response = requests.Response()
+        response.status_code = 202 if method == "POST" else 200
+        response._content = [
+            b'{"job_id":"demo","status":"processing"}',
+            b'{"status":"completed"}',
+            png.getvalue(),
+        ][len(calls) - 1]
+        return response
+
+    monkeypatch.setattr(requests.Session, "request", request)
+    monkeypatch.setenv("RAIW_API_KEY", "dummy")
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    (result,) = nodes.RAIWAPIImage().clean(torch.zeros(1, 32, 32, 3), "all", True)
+    base = "https://raiw.cc/api/v1/jobs"
+    assert calls == [("POST", base), ("GET", base + "/demo"), ("GET", base + "/demo/result")]
+    assert result[0, 0, 0].tolist() == [1, 0, 0]
+
+
+def test_api_payment_error_stops_after_one_request(monkeypatch):
+    import pytest
+    import requests
+    import torch
+
+    calls = []
+
+    def reject(self, method, url, **kwargs):
+        calls.append(method)
+        response = requests.Response()
+        response.status_code = 402
+        return response
+
+    monkeypatch.setattr(requests.Session, "request", reject)
+    monkeypatch.setenv("RAIW_API_KEY", "dummy")
+    with pytest.raises(RuntimeError, match="402"):
+        nodes.RAIWAPIImage().clean(torch.zeros(1, 8, 8, 3), "visible", True)
+    assert calls == ["POST"]

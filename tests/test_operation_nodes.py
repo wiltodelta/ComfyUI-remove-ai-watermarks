@@ -1,6 +1,8 @@
 """ComfyUI coverage and typed catalog execution."""
 from pathlib import Path
+
 from remove_ai_watermarks.integration import operation_catalog
+
 import operation_nodes
 
 

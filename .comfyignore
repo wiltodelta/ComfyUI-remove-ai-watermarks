@@ -7,3 +7,5 @@
 !/pyproject.toml
 !/requirements.txt
 !/example_workflows/Detect AI images.json
+!/example_workflows/Clean on CPU.json
+!/example_workflows/Clean with RAIW API.json

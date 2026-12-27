@@ -6,7 +6,7 @@ version = "0.1.135"
 license = { file = "LICENSE" }
 requires-python = ">=3.11,<3.14"
 classifiers = ["Operating System :: OS Independent"]
-dependencies = ["remove-ai-watermarks[all,text-draft]>=0.94.6"]
+dependencies = ["remove-ai-watermarks[source-classify,visible]>=0.94.6"]
 
 [project.urls]
 Repository = "https://github.com/wiltodelta/ComfyUI-remove-ai-watermarks"

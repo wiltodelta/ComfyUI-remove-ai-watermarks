@@ -17,3 +17,5 @@ node.zip
 
 # Local Claude Code settings, never shared
 .claude/settings.local.json
+
+.env

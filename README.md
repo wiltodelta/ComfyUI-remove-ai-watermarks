@@ -35,11 +35,39 @@ classifier couldn't identify a generator. A negative result doesn't prove
 the image came from a camera. To check embedded provenance, pass the
 original file to **Identify Provenance (RAIW)**.
 
+## Clean an image
+
+Open one of the [example workflows](example_workflows) in ComfyUI. Choose a
+single image you own in **Load Image**. **Save Image** writes a new PNG to
+`output/RAIW`. Compare it with the original before sharing.
+
+* [Clean on CPU](example_workflows/Clean%20on%20CPU.json) runs locally. Click
+  **Run** to remove supported visible labels and see which ones were found.
+  Try the [Gemini sample](https://github.com/wiltodelta/remove-ai-watermarks/raw/main/demo_banana_before.png)
+  and check the bottom right corner. You need no account or GPU.
+* [Clean with RAIW API](example_workflows/Clean%20with%20RAIW%20API.json)
+  sends RGB pixels as a PNG to raiw.cc. Each new job can spend prepaid credit.
+  Set `RAIW_API_KEY` in the ComfyUI server environment and restart the server.
+  Never paste a key into a graph. Anyone who can queue workflows on that server
+  could use its credit. Use a trusted instance and review imported graphs.
+
+For the [paid API](https://raiw.cc/api), choose `visible` for visible labels
+or `all` for regeneration of known AI images. Regeneration may change details.
+Turn on **allow_paid_upload** only when ready to send the image, then click
+**Run**. The node submits once and polls pending jobs every five seconds up
+to 60 times. A timeout does not cancel the job. Check its status before
+retrying. Local nodes never switch to the API.
+
+Both examples process pixels. For original file metadata, use **Strip AI
+Metadata** with a path accessible to the ComfyUI server. ComfyUI can add
+its own workflow metadata to saved PNGs.
+
 ## Nodes
 
 | Node | What it does |
 | --- | --- |
 | **Remove Visible Watermark (RAIW)** | Removes every detected registered AI-provenance mark when `mark = auto`, or forces one selected mark. Choose the fill backend and, for `mark = auto`, the detection sensitivity. No GPU is required for detection or the default cv2 fill. |
+| **Clean Image via RAIW API (Paid)** | Sends one RGB image to raiw.cc and returns an IMAGE. Requires server credentials and explicit upload permission. |
 | **Detect Visible Watermark (RAIW)** | Reports per-mark detection confidence on the input image. Outputs a text report, a `detected` boolean, the best confidence, and the detected mark key. |
 | **AI Image Detector & 10-Provider Classifier (RAIW)** | CPU-only (`61.4 MB`, Apache-2.0) synthetic-image detector and 10-provider generator/version classifier ([`wiltodelta/ai-image-detector`](https://huggingface.co/wiltodelta/ai-image-detector) · [20-detector leaderboard](https://huggingface.co/spaces/wiltodelta/ai-image-detector-leaderboard)). Accepts an `IMAGE` tensor directly and returns JSON report, `synthetic_detected`, `synthetic_probability`, `provider`, and `version_subfamily`. |
 | **Erase Region (RAIW)** | Inpaints whatever a `MASK` covers. Choose cv2 for the dependency-free path or LaMa for a heavier learned fill. |
@@ -67,12 +95,30 @@ Search for "Remove AI Watermarks" in ComfyUI Manager and install.
 ```sh
 cd ComfyUI/custom_nodes
 git clone https://github.com/wiltodelta/ComfyUI-remove-ai-watermarks
-pip install -r ComfyUI-remove-ai-watermarks/requirements.txt
+python -m pip install -r ComfyUI-remove-ai-watermarks/requirements.txt
 ```
 
-The package installs `remove-ai-watermarks[all,text-draft]`,
-including video tools, HEIF decoding, diffusion, ONNX fill, source-pipeline
-classification, and OCR proposals. Model weights download on first use.
+Use the Python interpreter that runs ComfyUI for all install commands.
+The default install includes `source-classify,visible`. ComfyUI supplies
+PyTorch and Requests. Model weights download on first use.
+
+If pip cannot find an ONNX Runtime wheel, as on Apple silicon with macOS 13,
+you can still use local visible cleanup and the paid API. For a manual install,
+replace the requirements step with `python -m pip install "remove-ai-watermarks[visible]"`.
+The classifier requires ONNX Runtime.
+
+### Optional local tools
+
+For existing workflows that use diffusion, video, audio, HEIF, learned
+inpainting or OCR, install the full set in the same environment and restart
+ComfyUI. Updating the node pack leaves previously installed extras in place.
+
+```sh
+python -m pip install "remove-ai-watermarks[all,text-draft]"
+```
+
+For local image regeneration alone, install
+`python -m pip install "remove-ai-watermarks[qwen-zimage]"` on a CUDA host.
 
 ## Notes
 
@@ -150,7 +196,7 @@ File operations run on each queue, so changed files and deleted outputs are not
 hidden by workflow caching. They preserve the input; connect output paths to the appropriate image/video/text
 loader for the next workflow stage. Empty optional controls retain library defaults.
 
-The node package installs `all,text-draft`. Use Python 3.12 for the
+Use Python 3.12 for the
 complete backend selection. Image regeneration requires NVIDIA CUDA. Video VAE
 profiles can use CPU, MPS, or CUDA. Model weights download on first use. OCR results
 are proposals requiring operator verification, not verified manifest text.

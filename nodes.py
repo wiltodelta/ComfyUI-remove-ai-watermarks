@@ -318,9 +318,7 @@ class RAIWEraseRegion:
 class RAIWRemoveInvisibleWatermark:
     """Remove invisible AI watermarks (SynthID) via diffusion regeneration.
 
-    The node package installs the full qwen-zimage dependency group, which also
-    includes the normal GPU/ML dependencies. The qwen-zimage profile itself is
-    CUDA-only.
+    Install the optional qwen-zimage dependencies on a CUDA host.
 
     ComfyUI tensors carry no file metadata, so the vendor-adaptive strength
     default falls back to the unknown-vendor value. Set ``strength`` > 0 to
@@ -403,13 +401,12 @@ class RAIWRemoveInvisibleWatermark:
         except Exception as exc:  # diffusers/torch not installed
             raise RuntimeError(
                 "The invisible-watermark node needs its diffusion dependencies. "
-                "Reinstall the node dependencies or run: "
-                "pip install 'remove-ai-watermarks[qwen-zimage]'"
+                "Run: pip install 'remove-ai-watermarks[qwen-zimage]'"
             ) from exc
         if not is_available():
             raise RuntimeError(
-                "Diffusion dependencies are unavailable. Reinstall the node dependencies "
-                "or run: pip install 'remove-ai-watermarks[qwen-zimage]'"
+                "Diffusion dependencies are unavailable. Run: "
+                "pip install 'remove-ai-watermarks[qwen-zimage]'"
             )
 
         # No device widget: both profiles are CUDA-only, so the only value a user
@@ -1335,7 +1332,87 @@ class RAIWClassifyImageSource:
         )
 
 
+class RAIWAPIImage:
+    """Upload one RGB image to the paid RAIW API. Each new job can incur a charge."""
+
+    @classmethod
+    def INPUT_TYPES(cls) -> dict[str, Any]:
+        return {
+            "required": {
+                "image": ("IMAGE",),
+                "mode": (["visible", "all"],),
+                "allow_paid_upload": ("BOOLEAN", {"default": False}),
+            }
+        }
+
+    CATEGORY = CATEGORY
+    FUNCTION = "clean"
+    RETURN_TYPES = ("IMAGE",)
+
+    def clean(self, image: torch.Tensor, mode: str, allow_paid_upload: bool) -> tuple[torch.Tensor]:
+        import os
+        import time
+        from io import BytesIO
+        from urllib.parse import quote
+
+        import requests
+        from PIL import Image
+
+        if allow_paid_upload is not True:
+            raise ValueError("Enable allow_paid_upload to send an image to raiw.cc and spend API credit.")
+        key = os.environ.get("RAIW_API_KEY", "").strip()
+        if not key:
+            raise ValueError("Set RAIW_API_KEY on the ComfyUI server and restart it.")
+        if len(image) != 1 or image.shape[-1] != 3:
+            raise ValueError("Select one RGB image per paid job.")
+        if mode not in ("visible", "all"):
+            raise ValueError("Choose visible or all.")
+        png = BytesIO()
+        Image.fromarray(_tensor_to_bgr_list(image)[0][:, :, ::-1]).save(png, format="PNG")
+        base = "https://raiw.cc/api/v1/jobs"
+
+        def request(method: str, path: str, **kwargs: Any) -> requests.Response:
+            # Log request and response metadata only. Job IDs, images and keys are private.
+            log.info("RAIW %s mode=%s upload_bytes=%d", method, mode, png.tell() if method == "POST" else 0)
+            try:
+                response = session.request(
+                    method,
+                    base + path,
+                    headers={"Authorization": f"Bearer {key}"},
+                    timeout=90,
+                    allow_redirects=False,
+                    **kwargs,
+                )
+            except (requests.RequestException, ValueError):
+                log.warning("RAIW %s failed in %s mode", method, mode)
+                raise RuntimeError("RAIW connection failed. Check job status before paying again.") from None
+            if response.status_code not in (200, 202):
+                log.warning("RAIW %s %s returned HTTP %s", method, mode, response.status_code)
+                raise RuntimeError(
+                    f"RAIW HTTP {response.status_code}. Check your key, balance and jobs before retrying."
+                )
+            log.info("RAIW HTTP %s response_bytes=%d", response.status_code, len(response.content))
+            return response
+
+        with requests.Session() as session:
+            result = request(
+                "POST", "", files={"file": ("image.png", png.getvalue(), "image/png")}, data={"mode": mode}
+            ).json()
+            png.close()
+            job = quote(result["job_id"], safe="")
+            for _ in range(60):
+                if result["status"] != "processing":
+                    break
+                time.sleep(5)
+                result = request("GET", f"/{job}").json()
+            if result["status"] != "completed":
+                raise RuntimeError("RAIW job did not complete in time or failed. Check its status before paying again.")
+            with Image.open(BytesIO(request("GET", f"/{job}/result").content)) as output:
+                return (_bgr_list_to_tensor([np.asarray(output.convert("RGB"))[:, :, ::-1]]),)
+
+
 NODE_CLASS_MAPPINGS = {
+    "RAIWAPIImage": RAIWAPIImage,
     "RAIWRemoveVisibleWatermark": RAIWRemoveVisibleWatermark,
     "RAIWDetectVisibleWatermark": RAIWDetectVisibleWatermark,
     "RAIWClassifyImageSource": RAIWClassifyImageSource,
@@ -1349,6 +1426,7 @@ NODE_CLASS_MAPPINGS = {
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
+    "RAIWAPIImage": "Clean Image via RAIW API (Paid)",
     "RAIWRemoveVisibleWatermark": "Remove Visible Watermark (RAIW)",
     "RAIWDetectVisibleWatermark": "Detect Visible Watermark (RAIW)",
     "RAIWClassifyImageSource": "AI Image Detector & 10-Provider Classifier (RAIW)",

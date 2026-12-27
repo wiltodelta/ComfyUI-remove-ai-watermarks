@@ -16,8 +16,8 @@ install_with_retry() {
 }
 
 if [[ -n "${LIBRARY_VERSION:-}" ]]; then
-  install_with_retry "remove-ai-watermarks[all,text-draft]==$LIBRARY_VERSION" pytest
+  install_with_retry "remove-ai-watermarks[source-classify,visible]==$LIBRARY_VERSION" pytest torch requests
 else
-  python -m pip install --requirement requirements.txt pytest
+  python -m pip install --requirement requirements.txt pytest torch requests
 fi
-python -m pytest
+python -m pytest --durations=10

@@ -56,6 +56,8 @@ def test_comfyignore_allowlist_and_shipped_python_ast_avoid_subprocess() -> None
         "pyproject.toml",
         "requirements.txt",
         "example_workflows/Detect AI images.json",
+        "example_workflows/Clean on CPU.json",
+        "example_workflows/Clean with RAIW API.json",
     }
     for rel in sorted(allowed):
         path = _ROOT / rel
@@ -69,7 +71,7 @@ def test_comfyignore_allowlist_and_shipped_python_ast_avoid_subprocess() -> None
                     assert node.module != "subprocess", rel
 
     publish = (_ROOT / ".github/workflows/publish.yml").read_text()
-    match = re.search(r"python -c '\n(.*?)\n\s*' \"\$node_version\"", publish, flags=re.S)
+    match = re.search(r"python -c '\n(.*?)\n\s*' \"\$node_version\"", publish, flags=re.DOTALL)
     assert match is not None
     ast.parse(textwrap.dedent(match.group(1)), feature_version=(3, 10))
 
