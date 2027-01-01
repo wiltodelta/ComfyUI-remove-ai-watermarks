@@ -1,9 +1,14 @@
 # ComfyUI-remove-ai-watermarks
 
+[![Comfy Registry](https://img.shields.io/badge/Comfy%20Registry-remove--ai--watermarks-blue)](https://registry.comfy.org/nodes/remove-ai-watermarks)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 Detect AI-generated images and estimate the likely generator on CPU.
 These [remove-ai-watermarks](https://github.com/wiltodelta/remove-ai-watermarks)
 nodes also check file provenance, remove visible and invisible watermarks,
 strip AI metadata, and erase selected regions.
+
+By [Victor Kuznetsov](https://wiltodelta.com/) · [Comfy Registry](https://registry.comfy.org/nodes/remove-ai-watermarks) · hosted tools at [raiw.cc](https://raiw.cc)
 
 ## Try the image classifier
 
@@ -136,7 +141,7 @@ change to this file as a release action rather than an edit.
 
 ## License
 
-Apache-2.0, matching the upstream library.
+Apache-2.0, matching the upstream library. Made by [Victor Kuznetsov](https://wiltodelta.com/).
 
 ## Complete operation nodes
 
